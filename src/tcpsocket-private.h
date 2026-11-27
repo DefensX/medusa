@@ -15,6 +15,7 @@ struct medusa_tcpsocket * medusa_tcpsocket_attach_unlocked (struct medusa_monito
 struct medusa_tcpsocket * medusa_tcpsocket_attach_with_options_unlocked (const struct medusa_tcpsocket_attach_options *options);
 
 void medusa_tcpsocket_destroy_unlocked (struct medusa_tcpsocket *tcpsocket);
+void medusa_tcpsocket_close_unlocked (struct medusa_tcpsocket *tcpsocket, double timeout);
 
 int medusa_tcpsocket_get_state_unlocked (const struct medusa_tcpsocket *tcpsocket);
 int medusa_tcpsocket_get_error_unlocked (const struct medusa_tcpsocket *tcpsocket);

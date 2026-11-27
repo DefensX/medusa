@@ -89,7 +89,9 @@ enum {
         MEDUSA_TCPSOCKET_FLAG_SSL_EXTERNAL      = (1 << 16),
         MEDUSA_TCPSOCKET_FLAG_SSL_VERIFY        = (1 << 17),
         MEDUSA_TCPSOCKET_FLAG_SSL_STATE_OK      = (1 << 18),
-        MEDUSA_TCPSOCKET_FLAG_SSL_KEYLOG        = (1 << 19)
+        MEDUSA_TCPSOCKET_FLAG_SSL_KEYLOG        = (1 << 19),
+        MEDUSA_TCPSOCKET_FLAG_CLOSING           = (1 << 20),
+        MEDUSA_TCPSOCKET_FLAG_SHUTDOWN          = (1 << 21)
 #define MEDUSA_TCPSOCKET_FLAG_NONE              MEDUSA_TCPSOCKET_FLAG_NONE
 #define MEDUSA_TCPSOCKET_FLAG_BIND              MEDUSA_TCPSOCKET_FLAG_BIND
 #define MEDUSA_TCPSOCKET_FLAG_ACCEPT            MEDUSA_TCPSOCKET_FLAG_ACCEPT
@@ -110,6 +112,8 @@ enum {
 #define MEDUSA_TCPSOCKET_FLAG_SSL_VERIFY        MEDUSA_TCPSOCKET_FLAG_SSL_VERIFY
 #define MEDUSA_TCPSOCKET_FLAG_SSL_STATE_OK      MEDUSA_TCPSOCKET_FLAG_SSL_STATE_OK
 #define MEDUSA_TCPSOCKET_FLAG_SSL_KEYLOG        MEDUSA_TCPSOCKET_FLAG_SSL_KEYLOG
+#define MEDUSA_TCPSOCKET_FLAG_CLOSING           MEDUSA_TCPSOCKET_FLAG_CLOSING
+#define MEDUSA_TCPSOCKET_FLAG_SHUTDOWN          MEDUSA_TCPSOCKET_FLAG_SHUTDOWN
 };
 
 #if defined(MEDUSA_TCPSOCKET_USE_POOL) && (MEDUSA_TCPSOCKET_USE_POOL == 1)
@@ -1672,7 +1676,8 @@ static int tcpsocket_io_onevent (struct medusa_io *io, unsigned int events, void
                                                         medusa_errorf("medusa_buffer_commitv failed, clength: %d", (int) clength);
                                                         goto bail;
                                                 }
-                                                if (!MEDUSA_IS_ERR_OR_NULL(tcpsocket->rtimer)) {
+                                                if (!MEDUSA_IS_ERR_OR_NULL(tcpsocket->rtimer) &&
+                                                    !tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_CLOSING)) {
                                                         double interval;
                                                         interval = medusa_timer_get_interval_unlocked(tcpsocket->rtimer);
                                                         if (interval < 0) {
@@ -3971,6 +3976,100 @@ __attribute__ ((visibility ("default"))) void medusa_tcpsocket_destroy (struct m
         if (monitor != NULL) {
                 medusa_monitor_unlock(monitor);
         }
+}
+
+static int tcpsocket_shutdown_unlocked (struct medusa_tcpsocket *tcpsocket)
+{
+        int rc;
+        if (tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_SHUTDOWN)) {
+                return 0;
+        }
+        tcpsocket_add_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_SHUTDOWN);
+#if defined(MEDUSA_TCPSOCKET_OPENSSL_ENABLE) && (MEDUSA_TCPSOCKET_OPENSSL_ENABLE == 1)
+        if (tcpsocket->ssl != NULL &&
+            SSL_is_init_finished(tcpsocket->ssl)) {
+                ERR_clear_error();
+                rc = SSL_shutdown(tcpsocket->ssl);
+                if (rc < 0) {
+                        ERR_clear_error();
+                        return -EIO;
+                }
+        }
+#endif
+#if defined(__WINDOWS__)
+        rc = shutdown(medusa_tcpsocket_get_fd_unlocked(tcpsocket), SD_SEND);
+#else
+        rc = shutdown(medusa_tcpsocket_get_fd_unlocked(tcpsocket), SHUT_WR);
+#endif
+        if (rc != 0) {
+                return -EIO;
+        }
+        return 0;
+}
+
+static int tcpsocket_closing_onevent_unlocked (struct medusa_tcpsocket *tcpsocket, unsigned int events)
+{
+        if (events & (MEDUSA_TCPSOCKET_EVENT_DISCONNECTED |
+                      MEDUSA_TCPSOCKET_EVENT_ERROR |
+                      MEDUSA_TCPSOCKET_EVENT_BUFFERED_READ_TIMEOUT |
+                      MEDUSA_TCPSOCKET_EVENT_BUFFERED_WRITE_TIMEOUT)) {
+                goto destroy;
+        }
+        if (events & MEDUSA_TCPSOCKET_EVENT_BUFFERED_READ) {
+                medusa_buffer_reset(tcpsocket->rbuffer);
+        }
+        if (events & MEDUSA_TCPSOCKET_EVENT_BUFFERED_WRITE_FINISHED) {
+                if (tcpsocket_shutdown_unlocked(tcpsocket) < 0) {
+                        goto destroy;
+                }
+        }
+        return 0;
+destroy:
+        medusa_tcpsocket_destroy_unlocked(tcpsocket);
+        return 0;
+}
+
+__attribute__ ((visibility ("default"))) void medusa_tcpsocket_close_unlocked (struct medusa_tcpsocket *tcpsocket, double timeout)
+{
+        int64_t length;
+        if (MEDUSA_IS_ERR_OR_NULL(tcpsocket)) {
+                return;
+        }
+        if (tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_CLOSING)) {
+                return;
+        }
+        if (timeout <= 0 ||
+            tcpsocket->state != MEDUSA_TCPSOCKET_STATE_CONNECTED ||
+            tcpsocket_get_buffered(tcpsocket) <= 0 ||
+            MEDUSA_IS_ERR_OR_NULL(tcpsocket->io)) {
+                goto destroy;
+        }
+        /* from here on the user only gets destroy: flush, close_notify, half close, drain until peer closes or timeout */
+        tcpsocket_add_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_CLOSING);
+        if (medusa_tcpsocket_set_read_timeout_unlocked(tcpsocket, timeout) < 0) {
+                goto destroy;
+        }
+        length = medusa_buffer_get_length(tcpsocket->wbuffer);
+        if (length < 0) {
+                goto destroy;
+        }
+        if (length == 0 &&
+            tcpsocket_shutdown_unlocked(tcpsocket) < 0) {
+                goto destroy;
+        }
+        return;
+destroy:
+        medusa_tcpsocket_destroy_unlocked(tcpsocket);
+}
+
+__attribute__ ((visibility ("default"))) void medusa_tcpsocket_close (struct medusa_tcpsocket *tcpsocket, double timeout)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(tcpsocket)) {
+                return;
+        }
+        medusa_monitor_lock(tcpsocket->subject.monitor);
+        medusa_tcpsocket_close_unlocked(tcpsocket, timeout);
+        medusa_monitor_unlock(tcpsocket->subject.monitor);
 }
 
 __attribute__ ((visibility ("default"))) int medusa_tcpsocket_get_state_unlocked (const struct medusa_tcpsocket *tcpsocket)
@@ -6423,7 +6522,12 @@ __attribute__ ((visibility ("default"))) int medusa_tcpsocket_onevent_unlocked (
         struct medusa_monitor *monitor;
         ret = 0;
         monitor = tcpsocket->subject.monitor;
-        if (tcpsocket->onevent != NULL) {
+        if (tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_CLOSING) &&
+            !(events & MEDUSA_TCPSOCKET_EVENT_DESTROY)) {
+                if (medusa_subject_is_active(&tcpsocket->subject)) {
+                        ret = tcpsocket_closing_onevent_unlocked(tcpsocket, events);
+                }
+        } else if (tcpsocket->onevent != NULL) {
                 if ((medusa_subject_is_active(&tcpsocket->subject)) ||
                     (events & MEDUSA_TCPSOCKET_EVENT_DESTROY)) {
                         medusa_monitor_unlock(monitor);
@@ -7076,6 +7180,9 @@ __attribute__ ((visibility ("default"))) int64_t medusa_tcpsocket_write_unlocked
         if (enabled == 0) {
                 return -EIO;
         }
+        if (tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_CLOSING)) {
+                return -EPIPE;
+        }
         buffered = medusa_tcpsocket_get_buffered_unlocked(tcpsocket);
         if (buffered < 0) {
                 return buffered;
@@ -7133,6 +7240,9 @@ __attribute__ ((visibility ("default"))) int64_t medusa_tcpsocket_writev_unlocke
         }
         if (enabled == 0) {
                 return -EIO;
+        }
+        if (tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_CLOSING)) {
+                return -EPIPE;
         }
         buffered = medusa_tcpsocket_get_buffered_unlocked(tcpsocket);
         if (buffered < 0) {
@@ -7198,6 +7308,9 @@ __attribute__ ((visibility ("default"))) int64_t medusa_tcpsocket_vprintf_unlock
         }
         if (enabled == 0) {
                 return -EIO;
+        }
+        if (tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_CLOSING)) {
+                return -EPIPE;
         }
         buffered = medusa_tcpsocket_get_buffered_unlocked(tcpsocket);
         if (buffered < 0) {

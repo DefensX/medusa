@@ -240,6 +240,7 @@ struct medusa_tcpsocket * medusa_tcpsocket_attach (struct medusa_monitor *monito
 struct medusa_tcpsocket * medusa_tcpsocket_attach_with_options (const struct medusa_tcpsocket_attach_options *options);
 
 void medusa_tcpsocket_destroy (struct medusa_tcpsocket *tcpsocket);
+void medusa_tcpsocket_close (struct medusa_tcpsocket *tcpsocket, double timeout);
 
 int medusa_tcpsocket_get_state (const struct medusa_tcpsocket *tcpsocket);
 int medusa_tcpsocket_get_error (const struct medusa_tcpsocket *tcpsocket);
