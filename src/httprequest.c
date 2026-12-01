@@ -406,6 +406,9 @@ static int httprequest_httpparser_on_header_field (http_parser *http_parser, con
         int rc;
         struct medusa_httprequest_reply_header *header;
         struct medusa_httprequest *httprequest = http_parser->data;
+        if (length == 0) {
+                return 0;
+        }
         if (httprequest->http_parser_header_field) {
                 header = TAILQ_LAST(&httprequest->reply->headers.list, medusa_httprequest_reply_headers_list);
                 if (MEDUSA_IS_ERR_OR_NULL(header)) {

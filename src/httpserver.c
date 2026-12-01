@@ -1635,6 +1635,9 @@ static int httpserver_client_httpparser_on_header_field (http_parser *http_parse
         int rc;
         struct medusa_httpserver_client_request_header *header;
         struct medusa_httpserver_client *httpserver_client = http_parser->data;
+        if (length == 0) {
+                return 0;
+        }
         header = NULL;
         if (!TAILQ_EMPTY(&httpserver_client->request->headers.list)) {
                 header = TAILQ_LAST(&httpserver_client->request->headers.list, medusa_httpserver_client_request_headers_list);
