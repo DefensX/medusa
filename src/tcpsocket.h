@@ -110,6 +110,7 @@ struct medusa_tcpsocket_bind_options {
         int clodestroy;
         int reuseaddr;
         int reuseport;
+        int exclusiveaddr;
         int freebind;
         int nonblocking;
         int nodelay;
@@ -274,6 +275,9 @@ int medusa_tcpsocket_get_reuseaddr (const struct medusa_tcpsocket *tcpsocket);
 
 int medusa_tcpsocket_set_reuseport (struct medusa_tcpsocket *tcpsocket, int enabled);
 int medusa_tcpsocket_get_reuseport (const struct medusa_tcpsocket *tcpsocket);
+
+int medusa_tcpsocket_set_exclusiveaddr (struct medusa_tcpsocket *tcpsocket, int enabled);
+int medusa_tcpsocket_get_exclusiveaddr (const struct medusa_tcpsocket *tcpsocket);
 
 int medusa_tcpsocket_set_freebind (struct medusa_tcpsocket *tcpsocket, int enabled);
 int medusa_tcpsocket_get_freebind (const struct medusa_tcpsocket *tcpsocket);

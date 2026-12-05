@@ -47,6 +47,9 @@ int medusa_tcpsocket_get_reuseaddr_unlocked (const struct medusa_tcpsocket *tcps
 int medusa_tcpsocket_set_reuseport_unlocked (struct medusa_tcpsocket *tcpsocket, int enabled);
 int medusa_tcpsocket_get_reuseport_unlocked (const struct medusa_tcpsocket *tcpsocket);
 
+int medusa_tcpsocket_set_exclusiveaddr_unlocked (struct medusa_tcpsocket *tcpsocket, int enabled);
+int medusa_tcpsocket_get_exclusiveaddr_unlocked (const struct medusa_tcpsocket *tcpsocket);
+
 int medusa_tcpsocket_set_freebind_unlocked (struct medusa_tcpsocket *tcpsocket, int enabled);
 int medusa_tcpsocket_get_freebind_unlocked (const struct medusa_tcpsocket *tcpsocket);
 

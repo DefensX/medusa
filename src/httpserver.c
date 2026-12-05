@@ -47,10 +47,14 @@ static struct medusa_pool *g_pool_httpserver_client;
 enum {
         MEDUSA_HTTPSERVER_FLAG_NONE             = (1 << 0),
         MEDUSA_HTTPSERVER_FLAG_ENABLED          = (1 << 1),
-        MEDUSA_HTTPSERVER_FLAG_REUSEPORT        = (1 << 2)
+        MEDUSA_HTTPSERVER_FLAG_REUSEADDR        = (1 << 2),
+        MEDUSA_HTTPSERVER_FLAG_REUSEPORT        = (1 << 3),
+        MEDUSA_HTTPSERVER_FLAG_EXCLUSIVEADDR    = (1 << 4),
 #define MEDUSA_HTTPSERVER_FLAG_NONE             MEDUSA_HTTPSERVER_FLAG_NONE
 #define MEDUSA_HTTPSERVER_FLAG_ENABLED          MEDUSA_HTTPSERVER_FLAG_ENABLED
+#define MEDUSA_HTTPSERVER_FLAG_REUSEADDR        MEDUSA_HTTPSERVER_FLAG_REUSEADDR
 #define MEDUSA_HTTPSERVER_FLAG_REUSEPORT        MEDUSA_HTTPSERVER_FLAG_REUSEPORT
+#define MEDUSA_HTTPSERVER_FLAG_EXCLUSIVEADDR    MEDUSA_HTTPSERVER_FLAG_EXCLUSIVEADDR
 };
 
 static inline void httpserver_set_flag (struct medusa_httpserver *httpserver, unsigned int flag)
@@ -167,9 +171,12 @@ static int httpserver_tcpsocket_onevent (struct medusa_tcpsocket *tcpsocket, uns
                 }
         }
         if (events & MEDUSA_TCPSOCKET_EVENT_ERROR) {
-                httpserver->error = medusa_tcpsocket_get_error_unlocked(httpserver->tcpsocket);
-                medusa_tcpsocket_destroy_unlocked(httpserver->tcpsocket);
-                httpserver->tcpsocket = NULL;
+                /* during bind httpserver->tcpsocket is not assigned yet, bind returns tcpsocket after this */
+                httpserver->error = medusa_tcpsocket_get_error_unlocked(tcpsocket);
+                if (httpserver->tcpsocket == tcpsocket) {
+                        medusa_tcpsocket_destroy_unlocked(httpserver->tcpsocket);
+                        httpserver->tcpsocket = NULL;
+                }
                 httpserver_set_state(httpserver, MEDUSA_HTTPSERVER_STATE_ERROR);
                 medusa_httpserver_onevent_unlocked(httpserver, MEDUSA_HTTPSERVER_EVENT_ERROR, NULL);
         }
@@ -201,8 +208,14 @@ static int httpserver_init_with_options_unlocked (struct medusa_httpserver *http
         httpserver->subject.monitor = NULL;
         httpserver_set_state(httpserver, MEDUSA_HTTPSERVER_STATE_STOPPED);
         httpserver_set_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_NONE);
+        if (options->reuseaddr) {
+                httpserver_add_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_REUSEADDR);
+        }
         if (options->reuseport) {
                 httpserver_add_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_REUSEPORT);
+        }
+        if (options->exclusiveaddr) {
+                httpserver_add_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_EXCLUSIVEADDR);
         }
         httpserver->onevent = options->onevent;
         httpserver->context = options->context;
@@ -231,11 +244,13 @@ __attribute__ ((visibility ("default"))) int medusa_httpserver_init_options_defa
                 return -EINVAL;
         }
         memset(options, 0, sizeof(struct medusa_httpserver_init_options));
-        options->protocol   = MEDUSA_HTTPSERVER_PROTOCOL_ANY;
-        options->address    = NULL;
-        options->port       = 0;
-        options->reuseport  = 0;
-        options->backlog    = 128;
+        options->protocol       = MEDUSA_HTTPSERVER_PROTOCOL_ANY;
+        options->address        = NULL;
+        options->port           = 0;
+        options->reuseaddr      = 1;
+        options->reuseport      = 0;
+        options->exclusiveaddr  = 0;
+        options->backlog        = 128;
         return 0;
 }
 
@@ -579,19 +594,20 @@ __attribute__ ((visibility ("default"))) int medusa_httpserver_set_started_unloc
                         error = rc;
                         goto bail;
                 }
-                medusa_tcpsocket_bind_options.protocol    = httpserver_protocol_to_tcpsocket_protocol(httpserver->protocol);
-                medusa_tcpsocket_bind_options.address     = httpserver->address;
-                medusa_tcpsocket_bind_options.port        = httpserver->port;
-                medusa_tcpsocket_bind_options.buffered    = 1;
-                medusa_tcpsocket_bind_options.backlog     = httpserver->backlog;
-                medusa_tcpsocket_bind_options.nodelay     = 1;
-                medusa_tcpsocket_bind_options.nonblocking = 1;
-                medusa_tcpsocket_bind_options.reuseaddr   = 1;
-                medusa_tcpsocket_bind_options.reuseport   = httpserver_has_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_REUSEPORT);
-                medusa_tcpsocket_bind_options.enabled     = 1;
-                medusa_tcpsocket_bind_options.monitor     = httpserver->subject.monitor;
-                medusa_tcpsocket_bind_options.context     = httpserver;
-                medusa_tcpsocket_bind_options.onevent     = httpserver_tcpsocket_onevent;
+                medusa_tcpsocket_bind_options.protocol          = httpserver_protocol_to_tcpsocket_protocol(httpserver->protocol);
+                medusa_tcpsocket_bind_options.address           = httpserver->address;
+                medusa_tcpsocket_bind_options.port              = httpserver->port;
+                medusa_tcpsocket_bind_options.buffered          = 1;
+                medusa_tcpsocket_bind_options.backlog           = httpserver->backlog;
+                medusa_tcpsocket_bind_options.nodelay           = 1;
+                medusa_tcpsocket_bind_options.nonblocking       = 1;
+                medusa_tcpsocket_bind_options.reuseaddr         = httpserver_has_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_REUSEADDR);
+                medusa_tcpsocket_bind_options.reuseport         = httpserver_has_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_REUSEPORT);
+                medusa_tcpsocket_bind_options.exclusiveaddr     = httpserver_has_flag(httpserver, MEDUSA_HTTPSERVER_FLAG_EXCLUSIVEADDR);
+                medusa_tcpsocket_bind_options.enabled           = 1;
+                medusa_tcpsocket_bind_options.monitor           = httpserver->subject.monitor;
+                medusa_tcpsocket_bind_options.context           = httpserver;
+                medusa_tcpsocket_bind_options.onevent           = httpserver_tcpsocket_onevent;
                 httpserver->tcpsocket = medusa_tcpsocket_bind_with_options_unlocked(&medusa_tcpsocket_bind_options);
                 if (MEDUSA_IS_ERR_OR_NULL(httpserver->tcpsocket)) {
                         error =  MEDUSA_PTR_ERR(httpserver->tcpsocket);

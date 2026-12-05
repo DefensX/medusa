@@ -118,7 +118,9 @@ struct medusa_websocketserver_init_options {
         const char *address;
         unsigned short port;
         const char *servername;
+        int reuseaddr;
         int reuseport;
+        int exclusiveaddr;
         int backlog;
         int enabled;
         int started;

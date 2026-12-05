@@ -112,7 +112,9 @@ struct medusa_httpserver_init_options {
         unsigned int protocol;
         const char *address;
         unsigned short port;
+        int reuseaddr;
         int reuseport;
+        int exclusiveaddr;
         int backlog;
         int enabled;
         int started;

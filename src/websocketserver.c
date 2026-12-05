@@ -177,6 +177,16 @@ static int websocketserver_tcpsocket_onevent (struct medusa_tcpsocket *tcpsocket
                         goto bail;
                 }
         }
+        if (events & MEDUSA_TCPSOCKET_EVENT_ERROR) {
+                /* during bind websocketserver->tcpsocket is not assigned yet, bind returns tcpsocket after this */
+                websocketserver->error = medusa_tcpsocket_get_error_unlocked(tcpsocket);
+                if (websocketserver->tcpsocket == tcpsocket) {
+                        medusa_tcpsocket_destroy_unlocked(websocketserver->tcpsocket);
+                        websocketserver->tcpsocket = NULL;
+                }
+                websocketserver_set_state(websocketserver, MEDUSA_WEBSOCKETSERVER_STATE_ERROR);
+                medusa_websocketserver_onevent_unlocked(websocketserver, MEDUSA_WEBSOCKETSERVER_EVENT_ERROR, NULL);
+        }
 
         medusa_monitor_unlock(monitor);
         return 0;
@@ -232,12 +242,14 @@ __attribute__ ((visibility ("default"))) int medusa_websocketserver_init_options
                 return -EINVAL;
         }
         memset(options, 0, sizeof(struct medusa_websocketserver_init_options));
-        options->protocol   = MEDUSA_WEBSOCKETSERVER_PROTOCOL_ANY;
-        options->address    = NULL;
-        options->port       = 0;
-        options->servername = NULL;
-        options->reuseport  = 0;
-        options->backlog    = 128;
+        options->protocol       = MEDUSA_WEBSOCKETSERVER_PROTOCOL_ANY;
+        options->address        = NULL;
+        options->port           = 0;
+        options->servername     = NULL;
+        options->reuseaddr      = 1;
+        options->reuseport      = 0;
+        options->exclusiveaddr  = 0;
+        options->backlog        = 128;
         return 0;
 }
 
@@ -321,10 +333,12 @@ __attribute__ ((visibility ("default"))) struct medusa_websocketserver * medusa_
                         goto bail;
                 }
         }
-        websocketserver->port      = options->port;
-        websocketserver->protocol  = options->protocol;
-        websocketserver->reuseport = options->reuseport;
-        websocketserver->backlog   = options->backlog;
+        websocketserver->port           = options->port;
+        websocketserver->protocol       = options->protocol;
+        websocketserver->reuseaddr      = options->reuseaddr;
+        websocketserver->reuseport      = options->reuseport;
+        websocketserver->exclusiveaddr  = options->exclusiveaddr;
+        websocketserver->backlog        = options->backlog;
         if (options->enabled != 0) {
                 rc = medusa_websocketserver_set_enabled_unlocked(websocketserver, options->enabled);
                 if (rc < 0) {
@@ -589,26 +603,29 @@ __attribute__ ((visibility ("default"))) int medusa_websocketserver_set_started_
                         error = rc;
                         goto bail;
                 }
-                medusa_tcpsocket_bind_options.protocol    = websocketserver_protocol_to_tcpsocket_protocol(websocketserver->protocol);
-                medusa_tcpsocket_bind_options.address     = websocketserver->address;
-                medusa_tcpsocket_bind_options.port        = websocketserver->port;
-                medusa_tcpsocket_bind_options.buffered    = 1;
-                medusa_tcpsocket_bind_options.nodelay     = 1;
-                medusa_tcpsocket_bind_options.nonblocking = 1;
-                medusa_tcpsocket_bind_options.reuseaddr   = 1;
-                medusa_tcpsocket_bind_options.reuseport   = websocketserver->reuseport;
-                medusa_tcpsocket_bind_options.backlog     = websocketserver->backlog;
-                medusa_tcpsocket_bind_options.enabled     = 1;
-                medusa_tcpsocket_bind_options.monitor     = websocketserver->subject.monitor;
-                medusa_tcpsocket_bind_options.context     = websocketserver;
-                medusa_tcpsocket_bind_options.onevent     = websocketserver_tcpsocket_onevent;
+                medusa_tcpsocket_bind_options.protocol          = websocketserver_protocol_to_tcpsocket_protocol(websocketserver->protocol);
+                medusa_tcpsocket_bind_options.address           = websocketserver->address;
+                medusa_tcpsocket_bind_options.port              = websocketserver->port;
+                medusa_tcpsocket_bind_options.buffered          = 1;
+                medusa_tcpsocket_bind_options.nodelay           = 1;
+                medusa_tcpsocket_bind_options.nonblocking       = 1;
+                medusa_tcpsocket_bind_options.reuseaddr         = websocketserver->reuseaddr;
+                medusa_tcpsocket_bind_options.reuseport         = websocketserver->reuseport;
+                medusa_tcpsocket_bind_options.exclusiveaddr     = websocketserver->exclusiveaddr;
+                medusa_tcpsocket_bind_options.backlog           = websocketserver->backlog;
+                medusa_tcpsocket_bind_options.enabled           = 1;
+                medusa_tcpsocket_bind_options.monitor           = websocketserver->subject.monitor;
+                medusa_tcpsocket_bind_options.context           = websocketserver;
+                medusa_tcpsocket_bind_options.onevent           = websocketserver_tcpsocket_onevent;
                 websocketserver->tcpsocket = medusa_tcpsocket_bind_with_options_unlocked(&medusa_tcpsocket_bind_options);
                 if (MEDUSA_IS_ERR_OR_NULL(websocketserver->tcpsocket)) {
                         error =  MEDUSA_PTR_ERR(websocketserver->tcpsocket);
                         goto bail;
                 }
-                websocketserver_set_state(websocketserver, MEDUSA_WEBSOCKETSERVER_STATE_STARTED);
-                medusa_websocketserver_onevent_unlocked(websocketserver, MEDUSA_WEBSOCKETSERVER_EVENT_STARTED, NULL);
+                if (websocketserver->state != MEDUSA_WEBSOCKETSERVER_STATE_ERROR) {
+                        websocketserver_set_state(websocketserver, MEDUSA_WEBSOCKETSERVER_STATE_STARTED);
+                        medusa_websocketserver_onevent_unlocked(websocketserver, MEDUSA_WEBSOCKETSERVER_EVENT_STARTED, NULL);
+                }
         } else {
                 if (websocketserver->state == MEDUSA_WEBSOCKETSERVER_STATE_STOPPED) {
                         return -EALREADY;

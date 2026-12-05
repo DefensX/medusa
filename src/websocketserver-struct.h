@@ -38,7 +38,9 @@ struct medusa_websocketserver {
         char *address;
         unsigned short port;
         char *servername;
+        int reuseaddr;
         int reuseport;
+        int exclusiveaddr;
         int backlog;
         int buffered;
         struct medusa_tcpsocket *tcpsocket;

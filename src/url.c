@@ -54,7 +54,7 @@ static const struct {
 	{ "jms",       5673 },
 	{ "rsync",     873 },
 	{ "prospero",  191 },
-	{ "videotex",  51 },
+	{ "videotex",  516 },
 };
 
 struct medusa_url * medusa_url_parse (const char *uri)

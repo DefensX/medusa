@@ -91,7 +91,8 @@ enum {
         MEDUSA_TCPSOCKET_FLAG_SSL_STATE_OK      = (1 << 18),
         MEDUSA_TCPSOCKET_FLAG_SSL_KEYLOG        = (1 << 19),
         MEDUSA_TCPSOCKET_FLAG_CLOSING           = (1 << 20),
-        MEDUSA_TCPSOCKET_FLAG_SHUTDOWN          = (1 << 21)
+        MEDUSA_TCPSOCKET_FLAG_SHUTDOWN          = (1 << 21),
+        MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR     = (1 << 22)
 #define MEDUSA_TCPSOCKET_FLAG_NONE              MEDUSA_TCPSOCKET_FLAG_NONE
 #define MEDUSA_TCPSOCKET_FLAG_BIND              MEDUSA_TCPSOCKET_FLAG_BIND
 #define MEDUSA_TCPSOCKET_FLAG_ACCEPT            MEDUSA_TCPSOCKET_FLAG_ACCEPT
@@ -114,6 +115,7 @@ enum {
 #define MEDUSA_TCPSOCKET_FLAG_SSL_KEYLOG        MEDUSA_TCPSOCKET_FLAG_SSL_KEYLOG
 #define MEDUSA_TCPSOCKET_FLAG_CLOSING           MEDUSA_TCPSOCKET_FLAG_CLOSING
 #define MEDUSA_TCPSOCKET_FLAG_SHUTDOWN          MEDUSA_TCPSOCKET_FLAG_SHUTDOWN
+#define MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR     MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR
 };
 
 #if defined(MEDUSA_TCPSOCKET_USE_POOL) && (MEDUSA_TCPSOCKET_USE_POOL == 1)
@@ -2081,6 +2083,25 @@ ipv6:
                         goto bail;
                 }
         }
+        if (options->exclusiveaddr != 0) {
+                int rc;
+                int on;
+                on = !!options->exclusiveaddr;
+#if defined(SO_EXCLUSIVEADDRUSE)
+                rc = setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (void *) &on, sizeof(on));
+#else
+                (void) on;
+                rc = 0;
+#endif
+                if (rc < 0) {
+                        ret = -medusa_socket_errno();
+                        if (options->fd < 0 ||
+                            options->clodestroy == 1) {
+                                tcpsocket_closesocket(fd);
+                        }
+                        goto bail;
+                }
+        }
         {
                 int rc;
                 int on;
@@ -2155,6 +2176,10 @@ ipv6:
         if (rc < 0) {
                 ret = rc;
                 goto bail;
+        }
+        /* applied before bind, SO_EXCLUSIVEADDRUSE has no effect after it */
+        if (options->exclusiveaddr != 0) {
+                tcpsocket_add_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR);
         }
         rc = medusa_tcpsocket_set_freebind_unlocked(tcpsocket, options->freebind);
         if (rc < 0) {
@@ -4693,6 +4718,70 @@ __attribute__ ((visibility ("default"))) int medusa_tcpsocket_get_reuseport (con
         }
         medusa_monitor_lock(tcpsocket->subject.monitor);
         rc = medusa_tcpsocket_get_reuseport_unlocked(tcpsocket);
+        medusa_monitor_unlock(tcpsocket->subject.monitor);
+        return rc;
+}
+
+__attribute__ ((visibility ("default"))) int medusa_tcpsocket_set_exclusiveaddr_unlocked (struct medusa_tcpsocket *tcpsocket, int enabled)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(tcpsocket)) {
+                return -EINVAL;
+        }
+        if (!tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_BIND)) {
+                return -EINVAL;
+        }
+#if defined(SO_EXCLUSIVEADDRUSE)
+        if (!MEDUSA_IS_ERR_OR_NULL(tcpsocket->io) &&
+            !!enabled != tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR)) {
+                int rc;
+                int on;
+                on = !!enabled;
+                rc = setsockopt(medusa_io_get_fd_unlocked(tcpsocket->io), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (void *) &on, sizeof(on));
+                if (rc < 0) {
+                        return -medusa_socket_errno();
+                }
+        }
+#else
+        if (enabled) {
+                return -ENOTSUP;
+        }
+#endif
+        if (enabled) {
+                tcpsocket_add_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR);
+        } else {
+                tcpsocket_del_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR);
+        }
+        return 0;
+}
+
+__attribute__ ((visibility ("default"))) int medusa_tcpsocket_set_exclusiveaddr (struct medusa_tcpsocket *tcpsocket, int enabled)
+{
+        int rc;
+        if (MEDUSA_IS_ERR_OR_NULL(tcpsocket)) {
+                return -EINVAL;
+        }
+        medusa_monitor_lock(tcpsocket->subject.monitor);
+        rc = medusa_tcpsocket_set_exclusiveaddr_unlocked(tcpsocket, enabled);
+        medusa_monitor_unlock(tcpsocket->subject.monitor);
+        return rc;
+}
+
+__attribute__ ((visibility ("default"))) int medusa_tcpsocket_get_exclusiveaddr_unlocked (const struct medusa_tcpsocket *tcpsocket)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(tcpsocket)) {
+                return -EINVAL;
+        }
+        return tcpsocket_has_flag(tcpsocket, MEDUSA_TCPSOCKET_FLAG_EXCLUSIVEADDR);
+}
+
+__attribute__ ((visibility ("default"))) int medusa_tcpsocket_get_exclusiveaddr (const struct medusa_tcpsocket *tcpsocket)
+{
+        int rc;
+        if (MEDUSA_IS_ERR_OR_NULL(tcpsocket)) {
+                return -EINVAL;
+        }
+        medusa_monitor_lock(tcpsocket->subject.monitor);
+        rc = medusa_tcpsocket_get_exclusiveaddr_unlocked(tcpsocket);
         medusa_monitor_unlock(tcpsocket->subject.monitor);
         return rc;
 }
