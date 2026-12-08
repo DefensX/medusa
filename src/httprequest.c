@@ -1012,6 +1012,106 @@ __attribute__ ((visibility ("default"))) unsigned int medusa_httprequest_get_sta
         return rc;
 }
 
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_protocol_unlocked (struct medusa_httprequest *httprequest)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        return medusa_tcpsocket_get_protocol_unlocked(httprequest->tcpsocket);
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_protocol (struct medusa_httprequest *httprequest)
+{
+        int rc;
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        medusa_monitor_lock(httprequest->subject.monitor);
+        rc = medusa_httprequest_get_protocol_unlocked(httprequest);
+        medusa_monitor_unlock(httprequest->subject.monitor);
+        return rc;
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_sockport_unlocked (const struct medusa_httprequest *httprequest)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        return medusa_tcpsocket_get_sockport_unlocked(httprequest->tcpsocket);
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_sockport (const struct medusa_httprequest *httprequest)
+{
+        int rc;
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        medusa_monitor_lock(httprequest->subject.monitor);
+        rc = medusa_httprequest_get_sockport_unlocked(httprequest);
+        medusa_monitor_unlock(httprequest->subject.monitor);
+        return rc;
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_sockname_unlocked (const struct medusa_httprequest *httprequest, struct sockaddr_storage *sockaddr)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        return medusa_tcpsocket_get_sockname_unlocked(httprequest->tcpsocket, sockaddr);
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_sockname (const struct medusa_httprequest *httprequest, struct sockaddr_storage *sockaddr)
+{
+        int rc;
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        medusa_monitor_lock(httprequest->subject.monitor);
+        rc = medusa_httprequest_get_sockname_unlocked(httprequest, sockaddr);
+        medusa_monitor_unlock(httprequest->subject.monitor);
+        return rc;
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_peerport_unlocked (const struct medusa_httprequest *httprequest)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        return medusa_tcpsocket_get_peerport_unlocked(httprequest->tcpsocket);
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_peerport (const struct medusa_httprequest *httprequest)
+{
+        int rc;
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        medusa_monitor_lock(httprequest->subject.monitor);
+        rc = medusa_httprequest_get_peerport_unlocked(httprequest);
+        medusa_monitor_unlock(httprequest->subject.monitor);
+        return rc;
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_peername_unlocked (const struct medusa_httprequest *httprequest, struct sockaddr_storage *sockaddr)
+{
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        return medusa_tcpsocket_get_peername_unlocked(httprequest->tcpsocket, sockaddr);
+}
+
+__attribute__ ((visibility ("default"))) int medusa_httprequest_get_peername (const struct medusa_httprequest *httprequest, struct sockaddr_storage *sockaddr)
+{
+        int rc;
+        if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {
+                return -EINVAL;
+        }
+        medusa_monitor_lock(httprequest->subject.monitor);
+        rc = medusa_httprequest_get_peername_unlocked(httprequest, sockaddr);
+        medusa_monitor_unlock(httprequest->subject.monitor);
+        return rc;
+}
+
 __attribute__ ((visibility ("default"))) int medusa_httprequest_set_resolve_timeout_unlocked (struct medusa_httprequest *httprequest, double timeout)
 {
         if (MEDUSA_IS_ERR_OR_NULL(httprequest)) {

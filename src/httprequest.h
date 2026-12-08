@@ -2,6 +2,8 @@
 #if !defined(MEDUSA_HTTPREQUEST_H)
 #define MEDUSA_HTTPREQUEST_H
 
+struct sockaddr_storage;
+
 struct medusa_monitor;
 struct medusa_httprequest;
 struct medusa_httprequest_reply;
@@ -146,6 +148,12 @@ struct medusa_httprequest * medusa_httprequest_create_with_options (const struct
 void medusa_httprequest_destroy (struct medusa_httprequest *httprequest);
 
 unsigned int medusa_httprequest_get_state (const struct medusa_httprequest *httprequest);
+
+int medusa_httprequest_get_protocol (struct medusa_httprequest *httprequest);
+int medusa_httprequest_get_sockport (const struct medusa_httprequest *httprequest);
+int medusa_httprequest_get_sockname (const struct medusa_httprequest *httprequest, struct sockaddr_storage *sockaddr);
+int medusa_httprequest_get_peerport (const struct medusa_httprequest *httprequest);
+int medusa_httprequest_get_peername (const struct medusa_httprequest *httprequest, struct sockaddr_storage *sockaddr);
 
 int medusa_httprequest_set_resolve_timeout (struct medusa_httprequest *httprequest, double timeout);
 double medusa_httprequest_get_resolve_timeout (const struct medusa_httprequest *httprequest);

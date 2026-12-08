@@ -7,6 +7,11 @@
 
 #if defined(__WINDOWS__)
 #include <winsock2.h>
+#include <wspiapi.h>
+#else
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
 #endif
 
 #include <medusa/error.h>
@@ -103,6 +108,58 @@ static int httprequest_onevent (struct medusa_httprequest *httprequest, unsigned
         (void) events;
         (void) param;
         fprintf(stderr, "httprequest state: %d, %-35s events: 0x%08x, %s\n", medusa_httprequest_get_state(httprequest), medusa_httprequest_state_string(medusa_httprequest_get_state(httprequest)), events, medusa_httprequest_event_string(events));
+        if (events & MEDUSA_HTTPREQUEST_EVENT_CONNECTED) {
+                int sockname_port;
+                struct sockaddr_storage sockname_sockaddr;
+                char sockname_address[INET6_ADDRSTRLEN];
+                int peername_port;
+                struct sockaddr_storage peername_sockaddr;
+                char peername_address[INET6_ADDRSTRLEN];
+
+                medusa_httprequest_get_sockname(httprequest, &sockname_sockaddr);
+                medusa_httprequest_get_peername(httprequest, &peername_sockaddr);
+                if (sockname_sockaddr.ss_family == AF_INET) {
+                        struct sockaddr_in *sockaddr_in = (struct sockaddr_in *) &sockname_sockaddr;
+                        sockname_port = ntohs(sockaddr_in->sin_port);
+                        if (inet_ntop(sockname_sockaddr.ss_family, &sockaddr_in->sin_addr, sockname_address, sizeof(sockname_address)) == NULL) {
+                                fprintf(stderr, "invalid sockname address for httpserver\n");
+                                goto bail;
+                        }
+                } else if (sockname_sockaddr.ss_family == AF_INET6) {
+                        struct sockaddr_in6 *sockaddr_in6 = (struct sockaddr_in6 *) &sockname_sockaddr;
+                        sockname_port = ntohs(sockaddr_in6->sin6_port);
+                        if (inet_ntop(sockname_sockaddr.ss_family, &sockaddr_in6->sin6_addr, sockname_address, sizeof(sockname_address)) == NULL) {
+                                fprintf(stderr, "invalid sockname address for httpserver\n");
+                                goto bail;
+                        }
+                } else {
+                        fprintf(stderr, "sockname is invalid\n");
+                        goto bail;
+                }
+                if (peername_sockaddr.ss_family == AF_INET) {
+                        struct sockaddr_in *sockaddr_in = (struct sockaddr_in *) &peername_sockaddr;
+                        peername_port = ntohs(sockaddr_in->sin_port);
+                        if (inet_ntop(peername_sockaddr.ss_family, &sockaddr_in->sin_addr, peername_address, sizeof(peername_address)) == NULL) {
+                                fprintf(stderr, "invalid peername address for httpserver\n");
+                                goto bail;
+                        }
+                } else if (peername_sockaddr.ss_family == AF_INET6) {
+                        struct sockaddr_in6 *sockaddr_in6 = (struct sockaddr_in6 *) &peername_sockaddr;
+                        peername_port = ntohs(sockaddr_in6->sin6_port);
+                        if (inet_ntop(peername_sockaddr.ss_family, &sockaddr_in6->sin6_addr, peername_address, sizeof(peername_address)) == NULL) {
+                                fprintf(stderr, "invalid peername address for httpserver\n");
+                                goto bail;
+                        }
+                } else {
+                        fprintf(stderr, "peername is invalid\n");
+                        goto bail;
+                }
+
+                fprintf(stderr, "tcpsocket connected\n");
+                fprintf(stderr, "  sockname: %s:%d\n", sockname_address, sockname_port);
+                fprintf(stderr, "  peername: %s:%d\n", peername_address, peername_port);
+
+        }
         if (events & MEDUSA_HTTPREQUEST_EVENT_REQUESTED) {
                 if (http_request_context->exit_on_request) {
                         medusa_monitor_break(medusa_httprequest_get_monitor(httprequest));

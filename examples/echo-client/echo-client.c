@@ -10,9 +10,11 @@
 
 #if defined(__WINDOWS__)
 #include <winsock2.h>
+#include <wspiapi.h>
 #else
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <arpa/inet.h>
 #endif
 
 #if defined(MEDUSA_TCPSOCKET_OPENSSL_ENABLE) && (MEDUSA_TCPSOCKET_OPENSSL_ENABLE == 1)
@@ -103,6 +105,56 @@ static int sender_medusa_tcpsocket_onevent (struct medusa_tcpsocket *tcpsocket, 
         }
 
         if (events & MEDUSA_TCPSOCKET_EVENT_CONNECTED) {
+                int sockname_port;
+                struct sockaddr_storage sockname_sockaddr;
+                char sockname_address[INET6_ADDRSTRLEN];
+                int peername_port;
+                struct sockaddr_storage peername_sockaddr;
+                char peername_address[INET6_ADDRSTRLEN];
+
+                medusa_tcpsocket_get_sockname(tcpsocket, &sockname_sockaddr);
+                medusa_tcpsocket_get_peername(tcpsocket, &peername_sockaddr);
+                if (sockname_sockaddr.ss_family == AF_INET) {
+                        struct sockaddr_in *sockaddr_in = (struct sockaddr_in *) &sockname_sockaddr;
+                        sockname_port = ntohs(sockaddr_in->sin_port);
+                        if (inet_ntop(sockname_sockaddr.ss_family, &sockaddr_in->sin_addr, sockname_address, sizeof(sockname_address)) == NULL) {
+                                fprintf(stderr, "invalid sockname address for httpserver\n");
+                                return -1;
+                        }
+                } else if (sockname_sockaddr.ss_family == AF_INET6) {
+                        struct sockaddr_in6 *sockaddr_in6 = (struct sockaddr_in6 *) &sockname_sockaddr;
+                        sockname_port = ntohs(sockaddr_in6->sin6_port);
+                        if (inet_ntop(sockname_sockaddr.ss_family, &sockaddr_in6->sin6_addr, sockname_address, sizeof(sockname_address)) == NULL) {
+                                fprintf(stderr, "invalid sockname address for httpserver\n");
+                                return -1;
+                        }
+                } else {
+                        fprintf(stderr, "sockname is invalid\n");
+                        return -1;
+                }
+                if (peername_sockaddr.ss_family == AF_INET) {
+                        struct sockaddr_in *sockaddr_in = (struct sockaddr_in *) &peername_sockaddr;
+                        peername_port = ntohs(sockaddr_in->sin_port);
+                        if (inet_ntop(peername_sockaddr.ss_family, &sockaddr_in->sin_addr, peername_address, sizeof(peername_address)) == NULL) {
+                                fprintf(stderr, "invalid peername address for httpserver\n");
+                                return -1;
+                        }
+                } else if (peername_sockaddr.ss_family == AF_INET6) {
+                        struct sockaddr_in6 *sockaddr_in6 = (struct sockaddr_in6 *) &peername_sockaddr;
+                        peername_port = ntohs(sockaddr_in6->sin6_port);
+                        if (inet_ntop(peername_sockaddr.ss_family, &sockaddr_in6->sin6_addr, peername_address, sizeof(peername_address)) == NULL) {
+                                fprintf(stderr, "invalid peername address for httpserver\n");
+                                return -1;
+                        }
+                } else {
+                        fprintf(stderr, "peername is invalid\n");
+                        return -1;
+                }
+
+                fprintf(stderr, "tcpsocket connected\n");
+                fprintf(stderr, "  sockname: %s:%d\n", sockname_address, sockname_port);
+                fprintf(stderr, "  peername: %s:%d\n", peername_address, peername_port);
+
                 rc = medusa_tcpsocket_set_ssl(tcpsocket, g_use_ssl);
                 if (rc < 0) {
                         fprintf(stderr, "can not set ssl\n");
