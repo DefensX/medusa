@@ -889,6 +889,9 @@ static __attribute__ ((__unused__))  int monitor_hit_timer (void *context, void 
         struct medusa_timer *timer = a;
         struct medusa_monitor *monitor = context;
         (void) monitor;
+        if (timer->subject.flags & MEDUSA_SUBJECT_FLAG_MOD) {
+                goto skip;
+        }
         rc = monitor_subject_onevent(monitor, &timer->subject, MEDUSA_TIMER_EVENT_TIMEOUT, NULL);
         if (rc != 0) {
                 goto bail;
@@ -898,6 +901,7 @@ static __attribute__ ((__unused__))  int monitor_hit_timer (void *context, void 
                 goto bail;
         }
         return 0;
+skip:   return 0;
 bail:   return -1;
 }
 
@@ -921,7 +925,7 @@ static int monitor_check_timer (struct medusa_monitor *monitor)
                 if (rc < 0) {
                         goto bail;
                 }
-#if 0
+#if 1
                 struct medusa_timer *timer;
                 while (1) {
                         timer = medusa_pqueue_peek(monitor->timer.pqueue);
@@ -937,6 +941,9 @@ static int monitor_check_timer (struct medusa_monitor *monitor)
                         }
                         timer->subject.flags &= ~MEDUSA_SUBJECT_FLAG_HEAP;
                         monitor->timer.dirty = 1;
+                        if (timer->subject.flags & MEDUSA_SUBJECT_FLAG_MOD) {
+                                continue;
+                        }
                         rc = monitor_subject_onevent(monitor, &timer->subject, MEDUSA_TIMER_EVENT_TIMEOUT, NULL);
                         if (rc != 0) {
                                 goto bail;

@@ -737,6 +737,13 @@ __attribute__ ((visibility ("default"))) int medusa_timer_set_singleshot_unlocke
         if (MEDUSA_IS_ERR_OR_NULL(timer)) {
                 return -EINVAL;
         }
+        rc = medusa_timer_get_singleshot_unlocked(timer);
+        if (rc < 0) {
+                return rc;
+        }
+        if (!!rc == !!singleshot) {
+                return 0;
+        }
         rc = timer_set_singleshot(timer, singleshot);
         if (rc < 0) {
                 return rc;
@@ -782,6 +789,13 @@ __attribute__ ((visibility ("default"))) int medusa_timer_set_accuracy_unlocked 
         if (MEDUSA_IS_ERR_OR_NULL(timer)) {
                 return -EINVAL;
         }
+        rc = medusa_timer_get_accuracy_unlocked(timer);
+        if (rc < 0) {
+                return rc;
+        }
+        if ((unsigned int) rc == accuracy) {
+                return 0;
+        }
         rc = timer_set_accuracy(timer, accuracy);
         if (rc < 0) {
                 return rc;
@@ -806,16 +820,12 @@ __attribute__ ((visibility ("default"))) unsigned int medusa_timer_get_accuracy_
         if (MEDUSA_IS_ERR_OR_NULL(timer)) {
                 return -EINVAL;
         }
-        if (timer->flags & MEDUSA_TIMER_FLAG_NANOSECONDS) {
-                return MEDUSA_TIMER_RESOLUTION_NANOSECONDS;
-        } else if (timer->flags & MEDUSA_TIMER_FLAG_MICROSECONDS) {
-                return MEDUSA_TIMER_RESOLUTION_MICROSECONDS;
-        } else if (timer->flags & MEDUSA_TIMER_FLAG_MILLISECONDS) {
-                return MEDUSA_TIMER_RESOLUTION_MILLISECONDS;
-        } else if (timer->flags & MEDUSA_TIMER_FLAG_SECONDS) {
-                return MEDUSA_TIMER_RESOLUTION_SECONDS;
+        if (timer->flags & MEDUSA_TIMER_FLAG_INCREMENTAL) {
+                return MEDUSA_TIMER_ACCURACY_INCREMENTAL;
+        } else if (timer->flags & MEDUSA_TIMER_FLAG_TICK) {
+                return MEDUSA_TIMER_ACCURACY_TICK;
         }
-        return MEDUSA_TIMER_RESOLUTION_DEFAULT;
+        return MEDUSA_TIMER_ACCURACY_DEFAULT;
 }
 
 __attribute__ ((visibility ("default"))) unsigned int medusa_timer_get_accuracy (const struct medusa_timer *timer)
@@ -825,7 +835,7 @@ __attribute__ ((visibility ("default"))) unsigned int medusa_timer_get_accuracy 
                 return -EINVAL;
         }
         medusa_monitor_lock(timer->subject.monitor);
-        rc = medusa_timer_get_accuracy(timer);
+        rc = medusa_timer_get_accuracy_unlocked(timer);
         medusa_monitor_unlock(timer->subject.monitor);
         return rc;
 }
@@ -835,6 +845,13 @@ __attribute__ ((visibility ("default"))) int medusa_timer_set_resolution_unlocke
         int rc;
         if (MEDUSA_IS_ERR_OR_NULL(timer)) {
                 return -EINVAL;
+        }
+        rc = medusa_timer_get_resolution_unlocked(timer);
+        if (rc < 0) {
+                return rc;
+        }
+        if ((unsigned int) rc == resolution) {
+                return 0;
         }
         rc = timer_set_resolution(timer, resolution);
         if (rc < 0) {
@@ -879,7 +896,7 @@ __attribute__ ((visibility ("default"))) unsigned int medusa_timer_get_resolutio
                 return -EINVAL;
         }
         medusa_monitor_lock(timer->subject.monitor);
-        rc = medusa_timer_get_resolution(timer);
+        rc = medusa_timer_get_resolution_unlocked(timer);
         medusa_monitor_unlock(timer->subject.monitor);
         return rc;
 }
@@ -890,7 +907,11 @@ __attribute__ ((visibility ("default"))) int medusa_timer_set_enabled_unlocked (
         if (MEDUSA_IS_ERR_OR_NULL(timer)) {
                 return -EINVAL;
         }
-        if (!!medusa_timer_get_enabled_unlocked(timer) == !!enabled) {
+        rc = medusa_timer_get_enabled_unlocked(timer);
+        if (rc < 0) {
+                return rc;
+        }
+        if (!!rc == !!enabled) {
                 return 0;
         }
         rc = timer_set_enabled(timer, enabled);
