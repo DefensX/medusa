@@ -1292,6 +1292,8 @@ static int websocketserver_client_tcpsocket_onevent (struct medusa_tcpsocket *tc
                         char *base64;
                         const char *gid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
                         const char *key = websocketserver_client->sec_websocket_key;
+                        const char *protocol;
+                        size_t protocol_length;
 
                         if (key == NULL) {
                                 medusa_errorf("key is invalid");
@@ -1317,16 +1319,21 @@ static int websocketserver_client_tcpsocket_onevent (struct medusa_tcpsocket *tc
                                 goto bail;
                         }
                         medusa_base64_encode(base64, hash, MEDUSA_SHA1_LENGTH);
+                        protocol = (websocketserver_client->sec_websocket_protocol) ? websocketserver_client->sec_websocket_protocol : "";
+                        protocol += strspn(protocol, " \t");
+                        protocol_length = strcspn(protocol, ", \t");
                         medusa_tcpsocket_printf_unlocked(websocketserver_client->tcpsocket,
                                 "HTTP/1.1 101 Switching Protocols\r\n"
 			        "Server: %s\r\n"
 			        "Upgrade: websocket\r\n"
 			        "Connection: Upgrade\r\n"
-                                "Sec-WebSocket-Protocol: %s\r\n"
+                                "%s%.*s%s"
 			        "Sec-WebSocket-Accept: %s\r\n"
                                 "\r\n",
                                 (websocketserver_client->websocketserver->servername) ? websocketserver_client->websocketserver->servername : "medusa-websocketserver",
-                                (websocketserver_client->sec_websocket_protocol) ? websocketserver_client->sec_websocket_protocol : "generic",
+                                (protocol_length > 0) ? "Sec-WebSocket-Protocol: " : "",
+                                (int) protocol_length, protocol,
+                                (protocol_length > 0) ? "\r\n" : "",
 			        base64);
                         free(base64);
                         free(str);
